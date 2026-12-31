@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>서울시 버스 도착정보 조회</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background-color: #f4f6f9;
+      color: #222;
+      padding: 24px 16px;
+    }
+    .container { max-width: 640px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 24px; }
+    header h1 { font-size: 1.5rem; margin-bottom: 6px; }
+    header p { font-size: 0.9rem; color: #666; }
+    .search-box { display: flex; gap: 8px; margin-bottom: 12px; }
+    .search-box input {
+      flex: 1; padding: 12px 14px; font-size: 1rem;
+      border: 1px solid #ccc; border-radius: 8px; outline: none;
+    }
+    .search-box input:focus { border-color: #2563eb; }
+    .search-box button {
+      padding: 12px 20px; font-size: 1rem; font-weight: 600;
+      background-color: #2563eb; color: #fff; border: none;
+      border-radius: 8px; cursor: pointer;
+    }
+    .search-box button:hover { background-color: #1d4ed8; }
+    .search-box button:disabled { background-color: #93c5fd; cursor: not-allowed; }
+    .examples {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px;
+      font-size: 0.85rem; align-items: center; color: #555;
+    }
+    .example-chip {
+      background: #e5e7eb; border: none; border-radius: 16px;
+      padding: 4px 10px; font-size: 0.82rem; cursor: pointer; color: #333;
+    }
+    .example-chip:hover { background: #d1d5db; }
+    .station-header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #fff; padding: 14px 16px; border-radius: 10px;
+      margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .station-title { font-size: 1.1rem; font-weight: 700; }
+    .station-id { font-size: 0.85rem; color: #666; margin-top: 2px; }
+    .refresh-btn {
+      padding: 6px 12px; font-size: 0.85rem; background: #f3f4f6;
+      border: 1px solid #d1d5db; border-radius: 6px; cursor: pointer;
+    }
+    .refresh-btn:hover { background: #e5e7eb; }
+    .status-msg {
+      text-align: center; padding: 32px 16px; background: #fff;
+      border-radius: 10px; color: #555; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    }
+    .status-msg.error { color: #dc2626; }
+    .bus-list { display: flex; flex-direction: column; gap: 10px; }
+    .bus-card {
+      background: #fff; padding: 14px 16px; border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .bus-left { display: flex; flex-direction: column; gap: 4px; }
+    .bus-route { display: flex; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 0.72rem; font-weight: 700; color: #fff;
+      padding: 2px 7px; border-radius: 4px;
+    }
+    .type-3 { background-color: #2563eb; }
+    .type-4 { background-color: #16a34a; }
+    .type-6 { background-color: #dc2626; }
+    .type-5 { background-color: #ca8a04; }
+    .type-2 { background-color: #65a30d; }
+    .type-1 { background-color: #92400e; }
+    .type-default { background-color: #4b5563; }
+    .route-num { font-size: 1.2rem; font-weight: 700; }
+    .direction { font-size: 0.85rem; color: #666; }
+    .bus-right { text-align: right; }
+    .arr-1 { font-size: 1rem; font-weight: 700; color: #dc2626; }
+    .arr-2 { font-size: 0.85rem; color: #555; margin-top: 4px; }
+    .low-floor {
+      display: inline-block; margin-left: 4px; font-size: 0.72rem;
+      color: #0369a1; background: #e0f2fe; padding: 1px 5px; border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>서울시 버스 도착정보 조회</h1>
+      <p>정류소 고유번호(5자리, 예: 01118)를 입력하세요.</p>
+    </header>
+
+    <div class="search-box">
+      <input
+        type="text"
+        id="arsIdInput"
+        placeholder="정류소 고유번호 입력 (예: 01118)"
+        maxlength="6"
+        inputmode="numeric"
+      />
+      <button id="searchBtn">조회</button>
+    </div>
+
+    <div class="examples">
+      <span>예시:</span>
+      <button class="example-chip" data-id="01118">광화문역 (01118)</button>
+      <button class="example-chip" data-id="04101">왕십리역 (04101)</button>
+      <button class="example-chip" data-id="22009">강남역 (22009)</button>
+    </div>
+
+    <div id="resultArea"></div>
+  </div>
+
+  <script>
+    // ★ 아래 작은따옴표 안쪽을 1번 줄에 둔 본인의 /exec 주소로 바꾸세요
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby7Y52WoIx9w2Jw5Lq1ZJbgNB1m-AQ-pgblR3bhEk2wW-5V_m_aVIYj3yyzlg66BpbV7g/exec';
+
+    const arsIdInput = document.getElementById('arsIdInput');
+    const searchBtn = document.getElementById('searchBtn');
+    const resultArea = document.getElementById('resultArea');
+
+    const ROUTE_TYPE_MAP = {
+      '1': { label: '공항', cls: 'type-1' },
+      '2': { label: '마을', cls: 'type-2' },
+      '3': { label: '간선', cls: 'type-3' },
+      '4': { label: '지선', cls: 'type-4' },
+      '5': { label: '순환', cls: 'type-5' },
+      '6': { label: '광역', cls: 'type-6' }
+    };
+
+    async function fetchBusInfo(arsId) {
+      const cleanedId = arsId.trim().replace(/-/g, '');
+      if (!cleanedId) {
+        resultArea.innerHTML = '<div class="status-msg error">정류소 고유번호를 입력해주세요.</div>';
+        return;
+      }
+
+      searchBtn.disabled = true;
+      resultArea.innerHTML = '<div class="status-msg">도착 정보를 불러오는 중입니다...</div>';
+
+      try {
+        const url = `${GAS_WEB_APP_URL}?arsId=${encodeURIComponent(cleanedId)}`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP 오류 (${response.status})`);
+
+        const data = await response.json();
+        if (!data.success) {
+          resultArea.innerHTML = `<div class="status-msg error">${escapeHtml(data.message)}</div>`;
+          return;
+        }
+        renderBusList(data);
+      } catch (err) {
+        resultArea.innerHTML = `<div class="status-msg error">데이터를 가져오지 못했습니다. (${escapeHtml(err.message)})</div>`;
+      } finally {
+        searchBtn.disabled = false;
+      }
+    }
+
+    function renderBusList(data) {
+      if (!data.buses || data.buses.length === 0) {
+        resultArea.innerHTML = '<div class="status-msg">현재 운행 중인 버스 도착 정보가 없습니다.</div>';
+        return;
+      }
+
+      const headerHtml = `
+        <div class="station-header">
+          <div>
+            <div class="station-title">${escapeHtml(data.stationName)}</div>
+            <div class="station-id">정류소 번호: ${escapeHtml(data.arsId)} · 총 ${data.count}개 노선</div>
+          </div>
+          <button class="refresh-btn" id="refreshBtn">새로고침</button>
+        </div>
+      `;
+
+      const cardsHtml = data.buses.map(bus => {
+        const typeInfo = ROUTE_TYPE_MAP[bus.routeType] || { label: '일반', cls: 'type-default' };
+        const lowFloorTag = bus.busType1 === '1' ? '<span class="low-floor">저상</span>' : '';
+        return `
+          <div class="bus-card">
+            <div class="bus-left">
+              <div class="bus-route">
+                <span class="badge ${typeInfo.cls}">${typeInfo.label}</span>
+                <span class="route-num">${escapeHtml(bus.routeName)}</span>
+              </div>
+              <div class="direction">${escapeHtml(bus.direction)} 방면</div>
+            </div>
+            <div class="bus-right">
+              <div class="arr-1">${escapeHtml(bus.arrmsg1)}${lowFloorTag}</div>
+              <div class="arr-2">다음: ${escapeHtml(bus.arrmsg2)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      resultArea.innerHTML = `${headerHtml}<div class="bus-list">${cardsHtml}</div>`;
+      document.getElementById('refreshBtn').addEventListener('click', () => fetchBusInfo(data.arsId));
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    searchBtn.addEventListener('click', () => fetchBusInfo(arsIdInput.value));
+    arsIdInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') fetchBusInfo(arsIdInput.value);
+    });
+    document.querySelectorAll('.example-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        arsIdInput.value = btn.dataset.id;
+        fetchBusInfo(btn.dataset.id);
+      });
+    });
+  </script>
+</body>
+</html>
